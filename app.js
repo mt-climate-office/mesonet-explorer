@@ -2779,13 +2779,18 @@
   // { start: 'YYYY-MM-DD', dirs: [{code, label}] (what the camera shoots NOW —
   //   what Latest lists), labels: {code → label} (every direction it ever had —
   //   what Hourly/Daily captions need) }
+  // Only the public views (website D7/D8): North, East, South and West. The
+  // kit's allowlist decides, so a view the schedule adds later (the 2026-10-21
+  // re-aim added Snow, the sky and Pluvio/Solar views and PARK) stays off the
+  // public map until the kit says otherwise.
+  const isPublicView = code => MCO.photos.isPublic(code);
   function metaFromSchedule(doc) {
     const label = (code, view) => (view && view !== code) ? view : (PHOTO_LABELS[code] || code);
     return new Map(Object.entries(doc.stations || {}).map(([id, st]) => {
       const labels = {};
       for (const p of st.periods || []) for (const [code, v] of Object.entries(p.views || {})) labels[code] = label(code, v.view);
       const current = (st.periods || []).find(p => p.until === null) || (st.periods || []).at(-1);
-      const dirs = Object.keys(current?.views || {}).map(code => ({ code, label: labels[code] }));
+      const dirs = Object.keys(current?.views || {}).filter(isPublicView).map(code => ({ code, label: labels[code] }));
       return [id, { start: st.first_month ? `${st.first_month}-01` : null, dirs, labels }];
     }));
   }
@@ -2794,7 +2799,7 @@
       const dirs = (r['Photo Directions'] || []).map(d => {
         const m = d.match(/^(\S+)\s*\(([^)]*)\)/);   // "NS (North Sky)" → NS / North Sky
         return { code: (m ? m[1] : d).toUpperCase(), label: m ? m[2] : d };
-      });
+      }).filter(d => isPublicView(d.code));
       return [r['Station ID'], { start: r['Photo Start Date'] || null, dirs, labels: Object.fromEntries(dirs.map(d => [d.code, d.label])) }];
     }));
   }
@@ -2941,7 +2946,7 @@
     ] };
   }
 
-  // Frames for every direction the station has, in the API's direction order
+  // Frames for every public direction the station has, in the API's direction order
   // (any direction the manifest knows but the API doesn't goes last), each
   // already sorted by time.
   async function photoFramesByDir(stationId, meta, spec) {
@@ -2950,7 +2955,8 @@
       all = (await Promise.all(meta.dirs.map(d => listedFramesBetween(stationId, d.code, spec.from, spec.to)))).flat();
     } else {
       const month = await monthManifest(stationId, activeDate.slice(0, 7), activeDate === MCO.todayMT()).catch(() => []);
-      all = month.filter(f => f.ms >= spec.from && f.ms < spec.to);
+      // The manifest lists every view the camera shot, staff-only ones too.
+      all = month.filter(f => f.ms >= spec.from && f.ms < spec.to && isPublicView(f.dir));
     }
     const order = new Map(meta.dirs.map((d, i) => [d.code, i]));
     const byDir = new Map();

@@ -78,7 +78,7 @@ export async function run({ browser, origin }) {
     t.check('latest: carousel settles with a photo', c.present && c.state === 'ok', JSON.stringify(c) + ' errors: ' + errors.join(' | '));
     t.check('latest: image comes from the archive bucket', c.src.startsWith(`${ARCHIVE}${STATION}/${STATION}_`), c.src);
     t.check('latest: first image drew', c.loaded, c.natural);
-    t.check('latest: one frame per live direction (5)', c.total === 5, c.counter);
+    t.check('latest: one frame per public direction (4)', c.total === 4, c.counter);
     t.check('latest: caption names the direction and the capture time',
       /^[A-Za-z ]+ · (?:[A-Z][a-z]{2} \d{1,2}, )?\d{1,2}:\d{2} [AP]M$/.test(c.caption), c.caption);
     t.check('latest: alt text describes the frame', /^Station camera: .+, photo 1 of \d+$/.test(c.alt), c.alt);
@@ -86,6 +86,8 @@ export async function run({ browser, origin }) {
     t.check('latest: every frame draws and is a distinct image',
       seen.every(s => s.drew) && new Set(seen.map(s => s.src)).size === seen.length,
       seen.map(s => `${s.caption} ${s.drew ? 'ok' : 'FAILED'}`).join(' | '));
+    t.check('latest: only the public views (N/E/S/W), never Snow, sky, Pluvio, Solar or PARK',
+      seen.every(s => /_(N|E|S|W)_\d{8}T\d{6}Z\.webp$/.test(s.src)), seen.map(s => s.src.split('/').pop()).join(', '));
     t.check('latest: no CSP violations', cspErrors(errors).length === 0, cspErrors(errors).join('; '));
     t.check('latest: no failed photo requests', photoErrors(errors).length === 0, photoErrors(errors).join('; '));
     await ctx.close();
@@ -96,13 +98,15 @@ export async function run({ browser, origin }) {
     const { ctx, page, errors } = await open(browser, origin, { query: `?mode=daily&date=${DATE}&station=${STATION}` });
     const c = await carousel(page);
     t.check('daily: carousel settles with a photo', c.present && c.state === 'ok', JSON.stringify(c) + ' errors: ' + errors.join(' | '));
-    t.check('daily: two frames per direction (10)', c.total === 10, c.counter);
+    t.check('daily: two frames per public direction (8)', c.total === 8, c.counter);
     const seen = await walk(page, c.total);
     const times = seen.map(s => s.caption.split(' · ')[1]);
     t.check('daily: frames alternate 9:00 AM / 3:00 PM',
       times.every((v, i) => v === (i % 2 ? '3:00 PM' : '9:00 AM')), times.join(', '));
     t.check('daily: frames carry the requested UTC slots (15Z / 21Z)',
       seen.every((s, i) => s.src.includes(`_20260901T${i % 2 ? '21' : '15'}0000Z.webp`)), seen.map(s => s.src.split('/').pop()).join(', '));
+    t.check('daily: only the public views (N/E/S/W)',
+      seen.every(s => /_(N|E|S|W)_\d{8}T\d{6}Z\.webp$/.test(s.src)), seen.map(s => s.src.split('/').pop()).join(', '));
     t.check('daily: every frame draws', seen.every(s => s.drew), seen.filter(s => !s.drew).map(s => s.caption).join(', '));
     t.check('daily: no failed photo requests', photoErrors(errors).length === 0, photoErrors(errors).join('; '));
     await ctx.close();
@@ -114,7 +118,7 @@ export async function run({ browser, origin }) {
     const { ctx, page, errors } = await open(browser, origin, { query: `?mode=hourly&date=${DATE}&hour=${hour}&station=${STATION}` });
     const c = await carousel(page);
     t.check(`hourly ${hour}:00: carousel settles with a photo`, c.present && c.state === 'ok', JSON.stringify(c) + ' errors: ' + errors.join(' | '));
-    t.check(`hourly ${hour}:00: one frame per direction (5)`, c.total === 5, c.counter);
+    t.check(`hourly ${hour}:00: one frame per public direction (4)`, c.total === 4, c.counter);
     t.check(`hourly ${hour}:00: nearest frame is ${want}`, c.caption.endsWith(` · ${want}`) && c.src.includes(`T${slot}0000Z`), `${c.caption} — ${c.src.split('/').pop()}`);
     t.check(`hourly ${hour}:00: image drew`, c.loaded, c.natural);
     t.check(`hourly ${hour}:00: no failed photo requests`, photoErrors(errors).length === 0, photoErrors(errors).join('; '));
@@ -130,7 +134,7 @@ export async function run({ browser, origin }) {
     t.check('hourly-trial day 20:00: carousel settles with a photo', c.present && c.state === 'ok', JSON.stringify(c));
     t.check('hourly-trial day 20:00: nearest frame is 9:00 PM (slot 03Z next UTC day)',
       c.caption.endsWith(' · 9:00 PM') && c.src.includes('_20260916T030000Z.webp'), `${c.caption} — ${c.src.split('/').pop()}`);
-    t.check('hourly-trial day 20:00: one frame per direction (5)', c.total === 5, c.counter);
+    t.check('hourly-trial day 20:00: one frame per public direction (4)', c.total === 4, c.counter);
     const seen = await walk(page, c.total);
     t.check('hourly-trial day 20:00: every derived-path frame draws', seen.every(s => s.drew), seen.map(s => `${s.caption} ${s.drew ? 'ok' : 'FAILED'}`).join(' | '));
     t.check('hourly-trial day 20:00: no failed photo requests', photoErrors(errors).length === 0, photoErrors(errors).join('; '));
@@ -142,7 +146,7 @@ export async function run({ browser, origin }) {
     const seen = await walk(page, c.total);
     const times = seen.map(s => s.caption.split(' · ')[1]);
     t.check('hourly-trial day, Daily: still exactly 9:00 AM / 3:00 PM per direction',
-      c.total === 10 && times.every((v, i) => v === (i % 2 ? '3:00 PM' : '9:00 AM')), `${c.counter}: ${times.join(', ')}`);
+      c.total === 8 && times.every((v, i) => v === (i % 2 ? '3:00 PM' : '9:00 AM')), `${c.counter}: ${times.join(', ')}`);
     await ctx.close();
   }
 
@@ -161,7 +165,7 @@ export async function run({ browser, origin }) {
     const c = await carousel(page);
     t.check('scrubbing three days ahead re-fetches no manifest', hits.length === before && before === 0,
       `${hits.length} manifest requests after the first open (${hits.join(', ') || 'none'})`);
-    t.check('scrubbed day still shows its frames', c.state === 'ok' && c.total === 10 && c.src.includes('_20260904T'), `${c.counter} ${c.src.split('/').pop()}`);
+    t.check('scrubbed day still shows its frames', c.state === 'ok' && c.total === 8 && c.src.includes('_20260904T'), `${c.counter} ${c.src.split('/').pop()}`);
     await ctx.close();
   }
 
