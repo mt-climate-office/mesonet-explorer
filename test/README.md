@@ -67,8 +67,9 @@ hittable, and closing clears the station.
 colour ramp all rendered, light and dark genuinely differ, five variable and mode
 combinations work, and the navbar button as well as the `?export=` hook.
 
-**`photos`** — the station-photo carousel against the archive bucket: Latest
-shows one frame per live direction with the image actually drawn and a caption
+**`photos`** — the station-photo carousel against the archive bucket: only
+the public views (N/E/S/W, the kit's `MCO.photos.isPublic`) in every mode; Latest
+shows one frame per live public direction with the image actually drawn and a caption
 carrying direction and capture time; Daily on a fixed legacy-patrol day
 (2026-09-01) yields exactly the 9 AM and 3 PM frames per direction with the
 expected UTC slots in the filenames; Hourly picks the frame nearest the hour's
