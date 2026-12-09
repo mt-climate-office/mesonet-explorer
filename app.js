@@ -639,6 +639,13 @@
 
   let nodataShown = getLower('nodata') !== 'hide';
   let staleShown  = getLower('stale') === 'show';
+  // The four NDAWN stations that fill HydroMet cells (kit 1.5.0). The Mesonet
+  // has no data for them: they draw as hollow rings like no-data, in a legend
+  // row of their own (?partners=hide), and nothing is requested by their IDs.
+  const PARTNERS = MCO.partnerStations();
+  const isPartner = (s) => MCO.isPartnerStation(s);
+  const PARTNER_NETS = [...new Set(PARTNERS.map((p) => p.partner.network))].join(', ');
+  let partnersShown = getLower('partners') !== 'hide';
 
   let overlayCounties   = getLower('counties') === 'on';
   let overlayWatersheds = getLower('watersheds') === 'on';
@@ -1559,7 +1566,7 @@
   // Spider feet carry the render props, so one layer reproduces all three looks.
   function spiderCirclePaint() {
     const byCat = (ok, stale, nodata) =>
-      ['match', ['get', 'cat'], 'stale', stale, 'nodata', nodata, ok];
+      ['match', ['get', 'cat'], 'stale', stale, ['nodata', 'partner'], nodata, ok];
     const fill = ['match', ['get', 'cat'], 'ok', ['get', 'color'], 'rgba(0,0,0,0)'];
     return {
       ...MCO.map.stationPaint({
@@ -1585,7 +1592,13 @@
   }
   function valueFilter()  { return ['all', ANCHOR_ONLY, ['==', ['get', 'cat'], 'ok'],     netMatch()]; }
   function staleFilter()  { return ['all', ANCHOR_ONLY, ['==', ['get', 'cat'], 'stale'],  netMatch(), ['literal', staleShown]]; }
-  function nodataFilter() { return ['all', ANCHOR_ONLY, ['==', ['get', 'cat'], 'nodata'], netMatch(), ['literal', nodataShown]]; }
+  // The no-data layer also draws the partner stations (the same hollow ring),
+  // each under its own toggle.
+  function nodataFilter() {
+    return ['all', ANCHOR_ONLY, netMatch(), ['any',
+      ['all', ['==', ['get', 'cat'], 'nodata'], ['literal', nodataShown]],
+      ['all', ['==', ['get', 'cat'], 'partner'], ['literal', partnersShown]]]];
+  }
   function badgeFilter()  { return MCO.map.colocation.badgeFilter(netMatch()); }
   // Spider membership already excludes hidden nets/cats, but keep a category
   // guard for the toggle→re-render window.
@@ -1593,6 +1606,7 @@
     const cats = ['ok'];
     if (staleShown)  cats.push('stale');
     if (nodataShown) cats.push('nodata');
+    if (partnersShown) cats.push('partner');
     return ['in', ['get', 'cat'], ['literal', cats]];
   }
   function applyDotFilters() {
@@ -1664,7 +1678,8 @@
   // anchor promotes its sibling (MCO.map.colocation's visible + rank).
   const netRank = (n) => n === 'HydroMet' ? 0 : n === 'AgriMet' ? 1 : 99;
   function catVisible(cat) {
-    return cat === 'ok' || (cat === 'stale' && staleShown) || (cat === 'nodata' && nodataShown);
+    return cat === 'ok' || (cat === 'stale' && staleShown) || (cat === 'nodata' && nodataShown)
+      || (cat === 'partner' && partnersShown);
   }
 
   // ── Render pipeline ──────────────────────────────────────────────────────
@@ -1747,13 +1762,13 @@
     const catById = new Map();
     for (const s of stations) {
       const rec = byStation.get(s.station);
-      catById.set(s.station, !rec ? 'nodata' : isStale(rec.dt) ? 'stale' : 'ok');
+      catById.set(s.station, isPartner(s) ? 'partner' : !rec ? 'nodata' : isStale(rec.dt) ? 'stale' : 'ok');
     }
     _catById = catById;
 
     // Pass 2 — the render props per station. MCO.map.colocation adds the
     // colocation fields (count, index, bucket) when it writes the source.
-    const counts = { ok: 0, stale: 0, nodata: 0 };
+    const counts = { ok: 0, stale: 0, nodata: 0, partner: 0 };
     _propsById = new Map();
     for (const s of stations) {
       const rec = byStation.get(s.station);
@@ -1800,7 +1815,10 @@
     caption: 'Stations',
     rowKey: (p) => p.station,
     columns: [
-      { key: 'name', label: 'Station', rowHeader: true, value: (p) => `${p.name} (${p.station})` },
+      { key: 'name', label: 'Station', rowHeader: true, value: (p) => {
+        const s = stationById.get(p.station);
+        return isPartner(s) ? `${MCO.stationName(s)}, ${s.partner.network} station ${s.partner.id}` : `${p.name} (${p.station})`;
+      } },
       { key: 'sub_network', label: 'Network' },
       { key: 'value', label: 'Value', value: (p) => p.__value },
       { key: 'dt', label: 'Observed', value: (p) => typeof p.dt === 'number' ? MCO.formatStampMT(p.dt) : null },
@@ -1817,7 +1835,8 @@
     const rows = [..._propsById.values()]
       .filter(p => activeNetworks.has(p.sub_network))
       .sort((a, b) => a.name.localeCompare(b.name))
-      .map(p => ({ ...p, __value: p.cat === 'nodata' || p.value == null
+      .map(p => ({ ...p, __value: p.cat === 'partner' ? `data at ${PARTNER_NETS}`
+        : p.cat === 'nodata' || p.value == null
         ? 'no data' : `${p.label}${unitFor(p)}${p.cat === 'stale' ? ' (stale)' : ''}` }));
     srTwin.render(rows);
   }
@@ -1952,6 +1971,15 @@
       pressed: nodataShown,
       onToggle: () => {
         nodataShown = !nodataShown;
+        applyDotFilters(); render({ background: true }); writeUrl();
+      },
+    });
+    addLegendRow(legendRowsEl, {
+      label: `${PARTNER_NETS} · data at ${PARTNER_NETS} (${counts.partner})`,
+      swatchClass: '',
+      pressed: partnersShown,
+      onToggle: () => {
+        partnersShown = !partnersShown;
         applyDotFilters(); render({ background: true }); writeUrl();
       },
     });
@@ -2348,7 +2376,7 @@
   function buildFilterUI() {
     const byNet = {};
     for (const s of stations) {
-      if (!s.sub_network) continue;
+      if (!s.sub_network || isPartner(s)) continue;
       byNet[s.sub_network] = (byNet[s.sub_network] || 0) + 1;
     }
     const allNetworks = Object.keys(byNet).sort();
@@ -2566,7 +2594,10 @@
   // and lets the third through to the page (which closes the detail).
   const searchBox = MCO.initSearchBox({
     input: searchInput, listbox: searchDropdown,
-    items: () => stations.map(s => ({ id: s.station, label: s.name, meta: `${s.station} · ${s.sub_network || '—'}` })),
+    items: () => stations.map(s => ({
+      id: s.station, label: MCO.stationName(s),
+      meta: isPartner(s) ? `${s.partner.network} station ${s.partner.id}` : `${s.station} · ${s.sub_network || '—'}`,
+    })),
     value: () => _selectedStation,
     onSelect: (id) => selectStation(id),
     label: 'Stations', limit: SEARCH_MAX_RESULTS,
@@ -2600,6 +2631,11 @@
       center: [s.longitude, s.latitude],
       zoom: SEARCH_FLY_ZOOM, speed: SEARCH_FLY_SPEED,
       ensureVisible: () => {
+        if (isPartner(s) && !partnersShown) {
+          partnersShown = true;
+          applyDotFilters();
+          render({ background: true });
+        }
         if (!s.sub_network || activeNetworks.has(s.sub_network)) return;
         activeNetworks.add(s.sub_network);
         MCO.lsSet('mco-explorer-networks', JSON.stringify([...activeNetworks]));
@@ -2635,6 +2671,7 @@
     const frag = document.createDocumentFragment();
     const s = stationById.get(stationId);
     if (!s) return frag;
+    if (isPartner(s)) return partnerPopupDOM(s);
     const rec = stationRecord(stationId);
     const lr = _lastRender;
     const elev = (typeof s.elevation === 'number')
@@ -2708,6 +2745,40 @@
     frag.appendChild(links);
     const car = carouselShell(stationId);
     if (car) frag.appendChild(car);
+    return frag;
+  }
+
+  // A partner station's detail: whose it is and where its data is. No value,
+  // siblings or photos: the Mesonet has none for it.
+  function partnerPopupDOM(s) {
+    const frag = document.createDocumentFragment();
+    const net = s.partner.network;
+    const elev = (typeof s.elevation === 'number')
+      ? (activeUnits === 'us' ? `${Math.round(s.elevation * 3.28084)} ft` : `${Math.round(s.elevation)} m`)
+      : '—';
+    const badgeRow = h_('div');
+    badgeRow.style.marginTop = '6px';
+    badgeRow.appendChild(h_('span', 'pop-badge', net));
+    frag.append(h_('div', 'pop-sub', `${net} station ${s.partner.id}${s.county ? ` · ${s.county} County` : ''}`), badgeRow);
+    const note = h_('p', 'pop-meta');
+    const a = h_('a', null, net);
+    a.href = s.partner.homeUrl; a.target = '_blank'; a.rel = 'noopener';
+    note.append('Installed and maintained by ', a, ` (${s.partner.operator}), not the Mesonet. Its data is on the ${net} website.`);
+    frag.appendChild(note);
+    const meta = h_('div', 'pop-meta');
+    for (const [k, v] of [['Elevation:', elev], ['Records since:', MCO.formatDateStr(s.date_installed)]]) {
+      const row = h_('div');
+      row.append(h_('strong', null, k), ` ${v}`);
+      meta.appendChild(row);
+    }
+    frag.appendChild(meta);
+    const links = h_('div', 'pop-links');
+    for (const l of MCO.partnerLinks(s)) {
+      const link = h_('a', null, `${l.label} →`);
+      link.href = l.href; link.target = '_blank'; link.rel = 'noopener';
+      links.appendChild(link);
+    }
+    frag.appendChild(links);
     return frag;
   }
 
@@ -3175,6 +3246,7 @@
         ? `${lr.entry.label} ${lr.fmt(rec.value)}, ${Math.round(rec.value)} degrees`
         : `${lr.entry.label} ${lr.fmt(rec.value)} ${lr.unit || ''}`;
     }
+    if (isPartner(s)) { MCO.announce(`${MCO.stationName(s)}, not a Mesonet station. Its data is on the ${s.partner.network} website.`); return; }
     MCO.announce(`${s.name} (${s.station}), ${s.sub_network || 'station'}, ${valPart}.`);
   }
 
@@ -3233,12 +3305,12 @@
   function openSheetFor(stationId) {
     const s = stationById.get(stationId);
     if (!s) return;
-    sheetTitleEl.textContent = s.name;
+    sheetTitleEl.textContent = MCO.stationName(s);
     sheetBodyEl.replaceChildren(popupDOM(stationId));
     const opener = _popupFocusReturn && _popupFocusReturn.isConnected ? _popupFocusReturn : undefined;
     sheet.open({ opener });
     _sheetOpen = true;
-    initPhotoCarousel(() => sheetEl, stationId);
+    if (!isPartner(s)) initPhotoCarousel(() => sheetEl, stationId);
     wireSiblingLinks(sheetEl);
   }
 
@@ -3314,6 +3386,8 @@
           ? `${props.label}${unit}${props.cat === 'stale' ? ' · stale' : ''}`
           : 'no data';
       }
+      const s = stationById.get(props.station);
+      if (isPartner(s)) return { name: MCO.stationName(s), sub: `${s.partner.network} station ${s.partner.id}`, line: `Not a Mesonet station · data at ${s.partner.network}` };
       return { name: props.name, sub: props.station, line };
     },
   });
@@ -3775,6 +3849,7 @@
     put('labels', labelsOn ? 'on' : 'off', labelsOn === LABELS_DEFAULT);
     put('radar', radarOn ? 'on' : 'off', !radarOn);
     put('nodata', nodataShown ? 'show' : 'hide', nodataShown);
+    put('partners', partnersShown ? 'show' : 'hide', partnersShown);
     put('stale', staleShown ? 'show' : 'hide', !staleShown);
     put('counties', overlayCounties ? 'on' : 'off', !overlayCounties);
     put('watersheds', overlayWatersheds ? 'on' : 'off', !overlayWatersheds);
@@ -3875,7 +3950,7 @@
   // so this only ever decides WHEN, never WHETHER.
   function releaseHoldWhenDrawn() {
     const c = _lastRender && _lastRender.counts;
-    const expected = c ? c.ok + (staleShown ? c.stale : 0) + (nodataShown ? c.nodata : 0) : 0;
+    const expected = c ? c.ok + (staleShown ? c.stale : 0) + (nodataShown ? c.nodata : 0) + (partnersShown ? c.partner : 0) : 0;
     if (!expected) { MCO.ready(); return; }
     const check = () => {
       const layers = ['dots-value', 'dots-stale', 'dots-nodata'].filter(id => map.getLayer(id));
@@ -3899,7 +3974,7 @@
         MCO.fetchJSON(`${API}/stations/?type=json`),
         MCO.fetchJSON(`${API}/elements/?type=json`),
       ]);
-      stations = st;
+      stations = st.concat(PARTNERS);
       elementDesc = new Map(els.map(e => [e.element, e.description_short]));
     } catch (err) {
       console.error(err);

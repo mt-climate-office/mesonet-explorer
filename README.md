@@ -35,6 +35,7 @@ All are optional. The address only carries values that differ from the default. 
 | `ramp` | the variable's default, or a ramp name, `-r` reverses | Color ramp |
 | `radar` | off, `on` | NEXRAD radar, Latest only |
 | `nodata` | shown, `hide` | Stations with no data |
+| `partners` | shown, `hide` | The four NDAWN stations (no Mesonet data) |
 | `stale` | hidden, `show` | Stations with no report in 2 hours, Latest only |
 | `counties` | off, `on` | County lines |
 | `watersheds` | off, `on` | HUC6 watersheds |
