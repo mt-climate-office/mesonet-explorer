@@ -177,7 +177,7 @@ export async function run({ browser, origin }) {
       try {
         const [sched, api] = await Promise.all([
           fetch('https://data2.climate.umt.edu/mesonet/photos/schedule/schedule.json').then(r => r.json()),
-          fetch('https://mesonet2.climate.umt.edu/api/photos/?type=json').then(r => r.json()),
+          fetch('https://mesonet.climate.umt.edu/api/photos/?type=json').then(r => r.json()),
         ]);
         const known = new Set(api.map(r => r['Station ID']));
         return Object.keys(sched.stations).find(id => !known.has(id) && id !== 'acealbio') || null;
