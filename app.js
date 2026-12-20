@@ -721,6 +721,7 @@
   const infoDialog = MCO.initInfoModal({
     dialog: infoModal,
     intro: { key: 'mco-explorer-seen-intro', skip: () => DEEP_LINK_PARAMS.some(k => urlParams.has(k)) },
+    affiliation: true,   // the UM mark and statement close the modal (HOUSE-STYLE §1)
   });
   // The ? button sits in the compact drawer on a phone: close the drawer first
   // (focus back to ☰, which the dialog then returns to), or the drawer's inert
