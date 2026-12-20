@@ -3720,9 +3720,9 @@
 
   // Branding card in the lower-left corner: MCO logo, titles, timestamp, and
   // the color-scale legend (a data map is unreadable without one).
-  // The kit's brand assets, at the same pinned tag as the stylesheet (bump
-  // with the kit tags in index.html).
-  const KIT_ASSETS = 'https://cdn.jsdelivr.net/gh/mt-climate-office/mco-web-style@1.4.0/assets';
+  // The kit's brand assets, from the same pinned tag index.html loads the
+  // core from (MCO.KIT_BASE, kit 3.0.0), so a kit bump moves them too.
+  const KIT_ASSETS = MCO.KIT_BASE ? MCO.KIT_BASE + 'assets' : null;
   async function drawBranding(ctx, W, H) {
     const { entry, unit, scale } = _lastRender;
     const bgSurface = cssVar('--bg-surface');
@@ -3750,7 +3750,7 @@
     // crossOrigin the canvas stays exportable; img-src allows the host.
     const onDark = MCO.getTheme() !== 'light';
     const WM_H = 44, WM_W = Math.round(WM_H * 432 / 159);   // the SVG's aspect
-    const wordmark = await loadImg(`${KIT_ASSETS}/mco-wordmark-on-${onDark ? 'dark' : 'light'}.svg`);
+    const wordmark = KIT_ASSETS && await loadImg(`${KIT_ASSETS}/mco-wordmark-on-${onDark ? 'dark' : 'light'}.svg`);
     if (wordmark) ctx.drawImage(wordmark, LX, LY - 2, WM_W, WM_H);
 
     const TX = LX + WM_W + 12, TW = BX + BRAND_W - PAD - TX;
