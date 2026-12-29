@@ -53,6 +53,7 @@ All are optional. The address only carries values that differ from the default. 
 - Station photos: `https://data2.climate.umt.edu/mesonet/photos/` (`schedule/schedule.json`, monthly `manifest/` CSVs, `webp/large/` images).
 - Soil parameters: `https://data2.climate.umt.edu/mesonet/soils/soil_params.json`.
 - Radar: Iowa Environmental Mesonet NEXRAD WMS, `https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0r.cgi`.
+- Place search: the kit's Census gazetteer (`places/mt-places.json`), fetched by `MCO.places` from `cdn.jsdelivr.net` at the pinned kit tag on first focus of the search field. Reservation boundaries for a pick come from this repo's `data/mt_reservations_simple.geojson`.
 - Station dashboard links: `https://mesonet.climate.umt.edu/dash/?s=<id>`.
 - Cutover: change `MESONET_ORIGIN` in `app.js` and the CSP `connect-src` in `index.html`.
 - Boundaries: `data/*.geojson`, made by `data.R` from Census TIGER 2023. `data/mt_hucs.fgb` is a vendored copy of the MCO watershed file. The overlays' name anchors (`data/mt_county_labels.geojson`, `data/mt_huc_labels.geojson`) come from those files via `bash data-labels.sh` (GDAL with SpatiaLite); rerun it after either changes.

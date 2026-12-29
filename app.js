@@ -22,6 +22,7 @@
   const REFRESH_MS        = 5 * 60 * 1000;        // latest-mode auto-refresh cadence
   const SEARCH_FLY_ZOOM   = 11;
   const SEARCH_FLY_SPEED  = 1.4;
+  const PLACE_FLY_ZOOM    = 10;     // a town or ZIP code: its nearest stations in view
   const LABEL_MINZOOM     = 5;
   // Area names for the boundary overlays appear only once zoomed in past the
   // statewide view, where 56 county names would bury the station labels.
@@ -1344,6 +1345,9 @@
   let _stateFC  = null;
   let _tribalFC = null;
   let _countyFC = null;
+  // The picked place's outline or pin (search, below). Declared up here
+  // because every style.load re-adds its source from it.
+  let _placeMarkFC = emptyFC();
   // Watersheds stream from the MCO CDN as FlatGeobuf, lazily on first enable.
   // Vendored copy of the MCO CDN file (data.climate.umt.edu resolves to a
   // private IP on the UMT campus network, and Chrome blocks public→local
@@ -1392,6 +1396,9 @@
     }
     if (!map.getSource('huc')) {
       map.addSource('huc', { type: 'geojson', data: _hucFC || emptyFC() });
+    }
+    if (!map.getSource('place-mark')) {
+      map.addSource('place-mark', { type: 'geojson', data: _placeMarkFC });
     }
     // One anchor point per area (data-labels.sh): MapLibre labels a polygon
     // once per tile it crosses, so names would repeat and clip at tile edges.
@@ -1459,6 +1466,23 @@
         id: 'state-line', type: 'line', source: 'state',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: stateLinePaint(),
+      });
+    }
+    // A picked place (search): its outline, or a pin on its point, in the
+    // kit's --selection-ring, beneath the station dots.
+    if (!map.getLayer('place-outline')) {
+      map.addLayer({
+        id: 'place-outline', type: 'line', source: 'place-mark',
+        filter: ['==', ['get', 'kind'], 'area'],
+        layout: { 'line-join': 'round' },
+        paint: placeOutlinePaint(),
+      });
+    }
+    if (!map.getLayer('place-pin')) {
+      map.addLayer({
+        id: 'place-pin', type: 'circle', source: 'place-mark',
+        filter: ['==', ['get', 'kind'], 'point'],
+        paint: { ...MCO.map.selectionPaint({ radius: 9, width: 3 }), 'circle-color': placePinFill() },
       });
     }
     // Area names sit under the station layers: MapLibre places the topmost
@@ -1693,6 +1717,18 @@
       'line-width':   1,
       'line-opacity': dark ? 0.55      : 0.5,
     };
+  }
+  function placeOutlinePaint() {
+    return {
+      'line-color': MCO.map.selectionPaint()['circle-stroke-color'],
+      'line-width': 3,
+      'line-opacity': 0.9,
+    };
+  }
+  // The pin's center: the halo color behind labels, so the ring reads as a
+  // marker on terrain and is never mistaken for a hollow (no-data) station.
+  function placePinFill() {
+    return document.documentElement.dataset.theme !== 'light' ? 'rgba(22,27,34,0.85)' : 'rgba(255,255,255,0.85)';
   }
   // County names: small, widely spaced capitals in a lighter weight than
   // CARTO's town names (also capitals, with a dot), so the two don't read as
@@ -2662,7 +2698,13 @@
   }
 
   // ── Search ───────────────────────────────────────────────────────────────
+  // Per section: up to 8 stations and 8 places. The overall limit is applied
+  // after stations sort above places, so it must hold both, or a query like
+  // "Bozeman" fills every slot with stations and drops the town.
   const SEARCH_MAX_RESULTS = 8;
+  // Reservation boundaries for place picks: the app's own copy, byte-identical
+  // to the kit's map/data file at 3.0.1, so no second cross-origin fetch.
+  const PLACE_AREAS = { url: 'data/mt_reservations_simple.geojson' };
 
   // The combobox is the kit's MCO.initSearchBox (0.8.0, the APG pattern on the
   // dashboard's model): roles and aria-* on the field and list, ranked matching
@@ -2670,17 +2712,92 @@
   // debounced count, and the "No matches" note as a disabled option.
   // Esc closes the list and restores the text, clears it on a second press,
   // and lets the third through to the page (which closes the detail).
-  const searchBox = MCO.initSearchBox({
+  //
+  // Places (kit 0.16.0, MCO.places): the same box also finds the 56 counties,
+  // the reservations and the Little Shell Tribe, towns and communities, and
+  // ZIP codes, from the kit's Census gazetteer (fetched from the kit's tag on
+  // first focus; connect-src allows cdn.jsdelivr.net for it). A pick frames
+  // the place and the kit announces its stations: inside a county or
+  // reservation, else the five nearest with distances.
+  const searchBox = MCO.places.initPlaceSearch({
     input: searchInput, listbox: searchDropdown,
     items: () => stations.map(s => ({
       id: s.station, label: MCO.stationName(s),
       meta: isPartner(s) ? `${s.partner.network} station ${s.partner.id}` : `${s.station} · ${s.sub_network || '—'}`,
     })),
+    stations: () => stations,
     value: () => _selectedStation,
     onSelect: (id) => selectStation(id),
-    label: 'Stations', limit: SEARCH_MAX_RESULTS,
+    label: 'Stations', limit: 2 * SEARCH_MAX_RESULTS,
+    sectionLimits: { Stations: SEARCH_MAX_RESULTS, Places: SEARCH_MAX_RESULTS },
+    areas: PLACE_AREAS,
+    // A reservation calls this twice: first with no result while its
+    // boundary loads, then with it. Act on the second.
+    onPlace: (place, result) => { if (result) showPlace(place); },
+    onError: () => MCO.showToast('Places failed to load. Station search still works.'),
   });
   function populateSearch() { searchBox.refresh(); }
+
+  // ── Place picks ──────────────────────────────────────────────────────────
+  // A county or reservation: fit its boundary and outline it. A town, ZIP
+  // code or the Little Shell Tribe (no reservation): fly to its point and pin
+  // it. The mark stays until a station opens, another place is picked, or the
+  // view is back at the whole state.
+  async function placeGeometry(place) {
+    try {
+      if (place.kind === 'county') {
+        const fc = _countyFC || await MCO.fetchJSON('data/mt_counties_simple.geojson', { timeoutMs: 20_000 });
+        const geoid = place.id.slice(1);   // 'c30031' → '30031'
+        return fc.features.find(f => f.properties.GEOID === geoid)?.geometry || null;
+      }
+      if (place.kind === 'reservation') {
+        return (await MCO.places.loadAreas(PLACE_AREAS)).get(place.id) || null;
+      }
+    } catch { /* no boundary: fall back to the point */ }
+    return null;
+  }
+
+  function geometryBounds(g) {
+    let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
+    const walk = (c) => {
+      if (typeof c[0] === 'number') {
+        w = Math.min(w, c[0]); e = Math.max(e, c[0]);
+        s = Math.min(s, c[1]); n = Math.max(n, c[1]);
+      } else c.forEach(walk);
+    };
+    walk(g.coordinates);
+    return [[w, s], [e, n]];
+  }
+
+  function setPlaceMark(fc) {
+    _placeMarkFC = fc;
+    map.getSource('place-mark')?.setData(fc);
+  }
+  function clearPlaceMark() {
+    if (_placeMarkFC.features.length) setPlaceMark(emptyFC());
+  }
+
+  async function showPlace(place) {
+    // On a phone the field is in the drawer, which would hide the map; close
+    // it and hand focus to the bar's search button, as a station pick does.
+    if (navRail.isOpen() && navRail.isDrawerMode()) {
+      navRail.close({ restoreFocus: false });
+      searchToggle.focus();
+    }
+    const animate = !MCO.reducedMotion();
+    const geometry = await placeGeometry(place);
+    if (geometry) {
+      setPlaceMark({ type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: { kind: 'area' }, geometry }] });
+      map.fitBounds(geometryBounds(geometry), { padding: FIT_PAD, maxZoom: 11, animate });
+    } else {
+      setPlaceMark({ type: 'FeatureCollection', features: [
+        { type: 'Feature', properties: { kind: 'point' },
+          geometry: { type: 'Point', coordinates: [place.lon, place.lat] } }] });
+      const cam = { center: [place.lon, place.lat], zoom: PLACE_FLY_ZOOM };
+      if (animate) map.flyTo({ ...cam, speed: SEARCH_FLY_SPEED }); else map.jumpTo(cam);
+    }
+  }
 
   function selectStation(stationId) {
     // Hand focus back to the field when the detail closes; on a phone the
@@ -3292,6 +3409,7 @@
     // would flood the history (HOUSE-STYLE §4).
     const firstStep = !_sheetOpen;
     _selectedStation = stationId;
+    clearPlaceMark();
     openSheetFor(stationId);
     announcePopup(stationId);
     highlightSelectedDot();
@@ -4017,6 +4135,9 @@
   });
 
   map.on('moveend', writeUrl);
+  map.on('moveend', () => {
+    if (fitZoom() !== undefined && map.getZoom() <= fitZoom() + 0.1) clearPlaceMark();
+  });
 
   // First-paint hold (kit 0.9.0). The first meaningful state is the station
   // dots ON THE CANVAS, not merely fetched: MapLibre tiles GeoJSON in its web
