@@ -51,6 +51,16 @@ short note on what was done.
 
 ## Done
 
+- [x] **Search places as well as stations** (2026-12-29). The search box is
+      the kit's `MCO.places.initPlaceSearch` (kit 0.16.0+, as the dashboard
+      uses): counties, reservations, the Little Shell Tribe, towns and ZIP
+      codes list under the stations (up to 8 of each). A county or
+      reservation fits its boundary and outlines it; a town, ZIP code or the
+      tribe flies to zoom 10 with a pin. The mark clears when a station opens,
+      another place is picked, or the view is back at the whole state. The
+      kit announces the stations inside or nearest. CSP `connect-src` adds
+      `cdn.jsdelivr.net` for the gazetteer. Watersheds are not searchable
+      (deferred).
 - [x] **The legend's pivot color sits under its label.** With a pivot (32 °F by
       default for temperatures, or a custom one), the map colored stations
       correctly but the legend strip was sampled evenly by value, so the neutral
