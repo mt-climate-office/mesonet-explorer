@@ -23,6 +23,10 @@
   const SEARCH_FLY_ZOOM   = 11;
   const SEARCH_FLY_SPEED  = 1.4;
   const LABEL_MINZOOM     = 5;
+  // Area names for the boundary overlays appear only once zoomed in past the
+  // statewide view, where 56 county names would bury the station labels.
+  const COUNTY_LABEL_MINZOOM = 7.5;
+  const HUC_LABEL_MINZOOM    = 6.5;
   const NULL_COLOR        = '#9aa3b3';
   const EARLIEST_DATE     = '2016-01-01';   // refined from station install dates at boot
 
@@ -1389,6 +1393,14 @@
     if (!map.getSource('huc')) {
       map.addSource('huc', { type: 'geojson', data: _hucFC || emptyFC() });
     }
+    // One anchor point per area (data-labels.sh): MapLibre labels a polygon
+    // once per tile it crosses, so names would repeat and clip at tile edges.
+    if (!map.getSource('county-label')) {
+      map.addSource('county-label', { type: 'geojson', data: 'data/mt_county_labels.geojson' });
+    }
+    if (!map.getSource('huc-label')) {
+      map.addSource('huc-label', { type: 'geojson', data: 'data/mt_huc_labels.geojson' });
+    }
     if (!map.getSource('state')) {
       map.addSource('state', { type: 'geojson', data: _stateFC || 'data/mt_state_simple.geojson' });
     }
@@ -1447,6 +1459,24 @@
         id: 'state-line', type: 'line', source: 'state',
         layout: { 'line-join': 'round', 'line-cap': 'round' },
         paint: stateLinePaint(),
+      });
+    }
+    // Area names sit under the station layers: MapLibre places the topmost
+    // symbol layer first, so a station label always wins a collision.
+    if (!map.getLayer('county-label')) {
+      map.addLayer({
+        id: 'county-label', type: 'symbol', source: 'county-label',
+        minzoom: COUNTY_LABEL_MINZOOM,
+        layout: { ...countyLabelLayout(), visibility: overlayCounties ? 'visible' : 'none' },
+        paint: countyLabelPaint(),
+      });
+    }
+    if (!map.getLayer('huc-label')) {
+      map.addLayer({
+        id: 'huc-label', type: 'symbol', source: 'huc-label',
+        minzoom: HUC_LABEL_MINZOOM,
+        layout: { ...hucLabelLayout(), visibility: overlayWatersheds ? 'visible' : 'none' },
+        paint: hucLabelPaint(),
       });
     }
 
@@ -1662,6 +1692,51 @@
       'line-color':   dark ? '#6fa8c9' : '#3d7ba6',
       'line-width':   1,
       'line-opacity': dark ? 0.55      : 0.5,
+    };
+  }
+  // County names: small, widely spaced capitals in a lighter weight than
+  // CARTO's town names (also capitals, with a dot), so the two don't read as
+  // one class where they share a name (Deer Lodge, Lewistown). Watershed
+  // names: italic in the watershed blue, the map convention for water. The
+  // font stacks are ones CARTO's glyph server returns (each stack is fetched
+  // as one URL; 'Montserrat Italic' alone is a 404).
+  function countyLabelLayout() {
+    return {
+      'text-field': ['get', 'label'],
+      'text-font': ['Montserrat Medium', 'Open Sans Regular'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 7.5, 10, 10, 12],
+      'text-transform': 'uppercase',
+      'text-letter-spacing': 0.22,
+      'text-max-width': 7,
+      'text-padding': 4,
+    };
+  }
+  function hucLabelLayout() {
+    return {
+      'text-field': ['get', 'label'],
+      'text-font': ['Montserrat Medium Italic', 'Open Sans Italic'],
+      'text-size': ['interpolate', ['linear'], ['zoom'], 6.5, 11, 10, 14],
+      'text-letter-spacing': 0.04,
+      'text-max-width': 8,
+      'text-padding': 4,
+    };
+  }
+  function countyLabelPaint() {
+    const dark = document.documentElement.dataset.theme !== 'light';
+    return {
+      'text-color':      dark ? '#a3b0c2' : '#4a5060',
+      'text-halo-color': dark ? '#161b22' : '#ffffff',
+      'text-halo-width': 1.4,
+      'text-halo-blur':  0.4,
+    };
+  }
+  function hucLabelPaint() {
+    const dark = document.documentElement.dataset.theme !== 'light';
+    return {
+      'text-color':      dark ? '#7fb6d6' : '#2f6890',
+      'text-halo-color': dark ? '#161b22' : '#ffffff',
+      'text-halo-width': 1.4,
+      'text-halo-blur':  0.4,
     };
   }
   function stateLinePaint() {
@@ -2101,6 +2176,8 @@
     const vis = (on) => on ? 'visible' : 'none';
     if (map.getLayer('county-line')) map.setLayoutProperty('county-line', 'visibility', vis(overlayCounties));
     if (map.getLayer('huc-line'))    map.setLayoutProperty('huc-line',    'visibility', vis(overlayWatersheds));
+    if (map.getLayer('county-label')) map.setLayoutProperty('county-label', 'visibility', vis(overlayCounties));
+    if (map.getLayer('huc-label'))    map.setLayoutProperty('huc-label',    'visibility', vis(overlayWatersheds));
   }
 
   // ── Radar overlay (the legend's Radar chip is the only toggle) ──────────

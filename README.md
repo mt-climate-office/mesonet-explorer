@@ -37,8 +37,8 @@ All are optional. The address only carries values that differ from the default. 
 | `nodata` | shown, `hide` | Stations with no data |
 | `partners` | shown, `hide` | The four NDAWN stations (no Mesonet data) |
 | `stale` | hidden, `show` | Stations with no report in 2 hours, Latest only |
-| `counties` | off, `on` | County lines |
-| `watersheds` | off, `on` | HUC6 watersheds |
+| `counties` | off, `on` | County lines; names from zoom 7.5 |
+| `watersheds` | off, `on` | HUC6 watersheds; names from zoom 6.5 |
 | `legend` | open on desktop, collapsed on a phone; `open`, `collapsed` | The Legend group |
 | `sidebar` | `open`, `closed` | Desktop sidebar |
 | `theme` | the OS setting, `light`, `dark`, `high-contrast` | Color theme |
@@ -55,7 +55,7 @@ All are optional. The address only carries values that differ from the default. 
 - Radar: Iowa Environmental Mesonet NEXRAD WMS, `https://mesonet.agron.iastate.edu/cgi-bin/wms/nexrad/n0r.cgi`.
 - Station dashboard links: `https://mesonet.climate.umt.edu/dash/?s=<id>`.
 - Cutover: change `MESONET_ORIGIN` in `app.js` and the CSP `connect-src` in `index.html`.
-- Boundaries: `data/*.geojson`, made by `data.R` from Census TIGER 2023. `data/mt_hucs.fgb` is a vendored copy of the MCO watershed file.
+- Boundaries: `data/*.geojson`, made by `data.R` from Census TIGER 2023. `data/mt_hucs.fgb` is a vendored copy of the MCO watershed file. The overlays' name anchors (`data/mt_county_labels.geojson`, `data/mt_huc_labels.geojson`) come from those files via `bash data-labels.sh` (GDAL with SpatiaLite); rerun it after either changes.
 
 ## Tests
 

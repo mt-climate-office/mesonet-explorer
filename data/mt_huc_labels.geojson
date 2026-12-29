@@ -1,0 +1,23 @@
+{
+"type": "FeatureCollection",
+"name": "SELECT",
+"xy_coordinate_resolution": 1e-05,
+"features": [
+{"type":"Feature","properties":{"id":"100100","name":"Saskatchewan","label":"Saskatchewan"},"geometry":{"type":"Point","coordinates":[-113.55719,48.85985]}},
+{"type":"Feature","properties":{"id":"100200","name":"Missouri Headwaters","label":"Missouri Headwaters"},"geometry":{"type":"Point","coordinates":[-112.07145,45.21463]}},
+{"type":"Feature","properties":{"id":"100301","name":"Upper Missouri","label":"Upper Missouri"},"geometry":{"type":"Point","coordinates":[-111.46981,47.13072]}},
+{"type":"Feature","properties":{"id":"100302","name":"Marias","label":"Marias"},"geometry":{"type":"Point","coordinates":[-111.59028,48.33414]}},
+{"type":"Feature","properties":{"id":"100401","name":"Fort Peck Lake","label":"Fort Peck Lake"},"geometry":{"type":"Point","coordinates":[-106.68384,47.37138]}},
+{"type":"Feature","properties":{"id":"100402","name":"Musselshell","label":"Musselshell"},"geometry":{"type":"Point","coordinates":[-108.37601,46.92817]}},
+{"type":"Feature","properties":{"id":"100500","name":"Milk","label":"Milk"},"geometry":{"type":"Point","coordinates":[-107.80926,48.44872]}},
+{"type":"Feature","properties":{"id":"100600","name":"Missouri-Poplar","label":"Missouri-Poplar"},"geometry":{"type":"Point","coordinates":[-105.20912,48.37311]}},
+{"type":"Feature","properties":{"id":"100700","name":"Upper Yellowstone","label":"Upper Yellowstone"},"geometry":{"type":"Point","coordinates":[-110.01747,45.5403]}},
+{"type":"Feature","properties":{"id":"100800","name":"Big Horn","label":"Big Horn"},"geometry":{"type":"Point","coordinates":[-107.66605,45.33446]}},
+{"type":"Feature","properties":{"id":"100901","name":"Tongue","label":"Tongue"},"geometry":{"type":"Point","coordinates":[-106.33619,45.27444]}},
+{"type":"Feature","properties":{"id":"100902","name":"Powder","label":"Powder"},"geometry":{"type":"Point","coordinates":[-105.27062,45.48386]}},
+{"type":"Feature","properties":{"id":"101000","name":"Lower Yellowstone","label":"Lower Yellowstone"},"geometry":{"type":"Point","coordinates":[-106.71856,46.3463]}},
+{"type":"Feature","properties":{"id":"101102","name":"Little Missouri","label":"Little Missouri"},"geometry":{"type":"Point","coordinates":[-104.41894,45.31945]}},
+{"type":"Feature","properties":{"id":"170101","name":"Kootenai","label":"Kootenai"},"geometry":{"type":"Point","coordinates":[-115.46799,48.6118]}},
+{"type":"Feature","properties":{"id":"170102","name":"Pend Oreille","label":"Pend Oreille"},"geometry":{"type":"Point","coordinates":[-114.18547,47.43685]}}
+]
+}

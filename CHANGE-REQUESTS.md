@@ -51,6 +51,15 @@ short note on what was done.
 
 ## Done
 
+- [x] **Names for the county and watershed overlays** (2026-12-29). With an
+      overlay on, its area names appear once zoomed in: watersheds from zoom
+      6.5, counties from 7.5 (statewide stays unlabelled). One anchor per area
+      from `data-labels.sh`, the centre of the largest circle that fits inside
+      it (watersheds clipped to Montana; the five basins with under 500 km² in
+      the state get none). Station labels win any collision. Counties are
+      spaced capitals, watersheds blue italic; text contrast on the halo is
+      ≥ 6:1 in both themes. Not in the PNG export, whose statewide frame is
+      below both zooms.
 - [x] **The legend's pivot color sits under its label.** With a pivot (32 °F by
       default for temperatures, or a custom one), the map colored stations
       correctly but the legend strip was sampled evenly by value, so the neutral
