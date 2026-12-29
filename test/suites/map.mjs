@@ -192,5 +192,53 @@ export async function run({ browser, origin }) {
     await ctx.close();
   }
 
+  // Place search (MCO.places). Expected points come from the gazetteer the
+  // page itself loaded, and expected counts from its own station list, so
+  // nothing here is hard-coded from memory.
+  {
+    const { page, errors, ctx } = await open(browser, origin);
+    const cam = () => page.evaluate(() => Object.fromEntries(new URL(location.href).searchParams));
+    const live = () => page.evaluate(() => [...document.querySelectorAll('[aria-live]')].map(e => e.textContent).join(' | '));
+    async function pick(q, optionText) {
+      const input = page.locator('#search-input');
+      await input.click(); await input.fill('');
+      await input.pressSequentially(q, { delay: 20 });
+      await page.waitForSelector('#search-dropdown [role="option"]', { timeout: 15000 });
+      await page.waitForTimeout(500);
+      const options = await page.$$eval('#search-dropdown [role="option"]', els => els.map(e => e.textContent));
+      const opt = page.locator('#search-dropdown [role="option"]', { hasText: optionText }).first();
+      if (await opt.count()) { await opt.click(); await page.waitForTimeout(3000); }
+      return options;
+    }
+
+    const both = await pick('Bozeman', 'City');
+    t.check('place search: "Bozeman" lists the station and the town',
+      both.some(o => /acebozem/.test(o)) && both.some(o => /City/.test(o)), JSON.stringify(both));
+    const boz = await page.evaluate(async () => (await MCO.places.load()).find(p => p.kind === 'city' && p.name === 'Bozeman'));
+    let c = await cam();
+    t.check('place search: a town flies to zoom 10 on its point',
+      boz && c.zoom === '10.00' && Math.abs(+c.lat - boz.lat) < 0.01 && Math.abs(+c.lng - boz.lon) < 0.01,
+      `${JSON.stringify(c)} vs ${boz && [boz.lat, boz.lon]}`);
+    t.check('place search: a town pick opens no station', !c.station, JSON.stringify(c));
+
+    await pick('Gallatin', 'Gallatin County');
+    c = await cam();
+    const fc = await (await fetch(`${origin}/data/mt_counties_simple.geojson`)).json();
+    const g = fc.features.find(f => f.properties.NAME === 'Gallatin County').geometry;
+    const xs = g.coordinates.flat(2).map(p => p[0]), ys = g.coordinates.flat(2).map(p => p[1]);
+    t.check('place search: a county fits its boundary',
+      +c.lng > Math.min(...xs) && +c.lng < Math.max(...xs) && +c.lat > Math.min(...ys) && +c.lat < Math.max(...ys) && +c.zoom > 6.5,
+      JSON.stringify(c));
+    const said = await live();
+    t.check('place search: a county pick announces its stations', /\d+ stations? in Gallatin County/.test(said), said.slice(0, 200));
+
+    await page.click('.maplibregl-ctrl-fit');
+    await page.waitForTimeout(2000);
+    c = await cam();
+    t.check('place search: Fit returns to the whole state', !c.zoom, JSON.stringify(c));
+    t.check('place search: no errors', errors.length === 0, errors.join(' | ') || 'none');
+    await ctx.close();
+  }
+
   return t.results;
 }
